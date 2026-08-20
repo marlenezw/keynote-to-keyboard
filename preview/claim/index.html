@@ -1,0 +1,103 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <title>Your keycap is claimed</title>
+    <link rel="icon" href="data:,">
+    <link rel="stylesheet" href="./claim.css">
+    <script type="importmap">
+      { "imports": { "three": "../vendor/three.module.min.js" } }
+    </script>
+  </head>
+  <body>
+    <div class="stage">
+      <header class="hero">
+        <p class="eyebrow">Keynote to Keyboard</p>
+        <h1 id="title">Your keycap is claimed</h1>
+        <p class="lede" id="lede">Built locally from your skill file.</p>
+      </header>
+
+      <section class="showcase">
+        <div id="viewer" aria-label="Your keycap, rotating">
+          <p id="status">Loading your keycap...</p>
+        </div>
+
+        <aside class="receipt" aria-label="Claim receipt">
+          <p class="receipt-label">Claim code</p>
+          <p class="claim-code" id="claim-code">--------</p>
+          <dl class="receipt-rows">
+            <div><dt>Order</dt><dd id="order-id">-</dd></div>
+            <div><dt>Owner</dt><dd id="owner">-</dd></div>
+            <div><dt>Design</dt><dd id="design">-</dd></div>
+            <div><dt>Model</dt><dd id="model">-</dd></div>
+          </dl>
+          <p class="demo-note">Workshop demo. Nothing was purchased and no
+            payment was taken. Screenshot this code to redeem your keycap at
+            the booth.</p>
+        </aside>
+      </section>
+
+      <section class="agent-strip">
+        <div class="spin-box" aria-hidden="true">
+          <div class="spin-box-inner">
+            <span class="face face-front">Built-in<br>keycap agent</span>
+            <span class="face face-right">Rename<br>the legend</span>
+            <span class="face face-back">Switch<br>the theme</span>
+            <span class="face face-left">Re-render<br>live</span>
+          </div>
+        </div>
+        <p class="strip-copy">
+          This canvas has a <strong>built-in keycap agent</strong>.
+          Ask Mona to redesign your cap.
+        </p>
+      </section>
+
+      <section class="mona" id="mona">
+        <div class="mona-face">
+          <video
+            id="mona-video"
+            src="../media/mona-hearteyes.webm"
+            poster="../media/mona-poster.png"
+            muted
+            playsinline
+            preload="auto"
+            aria-label="Mona, the keycap agent"
+          ></video>
+          <span class="mona-pulse" aria-hidden="true"></span>
+        </div>
+
+        <div class="mona-panel">
+          <p class="mona-name">Mona <span id="mona-state" class="mona-state">checking...</span></p>
+          <div class="mona-log" id="mona-log" role="log" aria-live="polite"></div>
+
+          <form class="mona-form" id="mona-form">
+            <input
+              id="mona-input"
+              type="text"
+              autocomplete="off"
+              placeholder="Ask Mona to change your keycap..."
+              aria-label="Message Mona"
+            >
+            <button type="submit" id="mona-send">Send</button>
+          </form>
+
+          <div class="claim-cta">
+            <img class="claim-qr" src="../media/claim-qr.png" width="104" height="104"
+              alt="QR code linking to the Keynote to Keyboard repository">
+            <div class="claim-cta-copy">
+              <p class="claim-cta-title">Want your own keycap?</p>
+              <p class="claim-cta-text">Scan to open this canvas in the GitHub Copilot app and design one with Mona.</p>
+            </div>
+          </div>
+
+          <a class="cta" id="cta" href="https://github.com/features/copilot" target="_blank" rel="noreferrer noopener">
+            Get the GitHub Copilot app
+          </a>
+        </div>
+      </section>
+    </div>
+
+    <script type="module" src="./claim.js"></script>
+  </body>
+</html>

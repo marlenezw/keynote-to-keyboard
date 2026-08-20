@@ -1,0 +1,27 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <title>Keycap Forge Preview</title>
+    <link rel="icon" href="data:,">
+    <link rel="stylesheet" href="./style.css">
+    <script type="importmap">
+      { "imports": { "three": "./vendor/three.module.min.js" } }
+    </script>
+  </head>
+  <body>
+    <main>
+      <div class="copy">
+        <p class="eyebrow">Keycap Forge</p>
+        <h1 id="title">Loading your keycap...</h1>
+        <p id="description">The model is generated locally from your workshop configuration.</p>
+        <p class="hint">Drag to rotate &middot; Scroll to zoom</p>
+      </div>
+      <div id="viewer" aria-label="Interactive 3D keycap preview">
+        <p id="status">Loading STL...</p>
+      </div>
+    </main>
+    <script type="module" src="./app.js"></script>
+  </body>
+</html>

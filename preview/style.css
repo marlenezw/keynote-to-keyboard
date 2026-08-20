@@ -1,0 +1,109 @@
+/* GitHub Universe / Galaxy '25 brand type. Both families are GitHub's own
+   SIL OFL fonts, vendored locally so the workshop runs fully offline. */
+@font-face {
+  font-family: 'Mona Sans';
+  src: url('./fonts/MonaSans-Regular.woff2') format('woff2');
+  font-weight: 400;
+  font-display: swap;
+}
+@font-face {
+  font-family: 'Mona Sans';
+  src: url('./fonts/MonaSans-ExtraBold.woff2') format('woff2');
+  font-weight: 800;
+  font-display: swap;
+}
+@font-face {
+  font-family: 'Monaspace Neon';
+  src: url('./fonts/MonaspaceNeon-SemiBold.woff2') format('woff2');
+  font-weight: 600;
+  font-display: swap;
+}
+
+:root {
+  color-scheme: light;
+  /* Galaxy '25 palette, sampled from the Universe asset kit. */
+  --uni-mint: #bfffd1;
+  --uni-mint-deep: #79f298;
+  --uni-ink: #0a0c10;
+  --uni-ink-muted: #4d5761;
+  font-family: 'Mona Sans', ui-sans-serif, system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
+  background: #ffffff;
+  color: var(--uni-ink);
+}
+
+* { box-sizing: border-box; }
+
+body {
+  margin: 0;
+  min-height: 100vh;
+  /* Mint wash sweeping in from the left, matching the Galaxy '25 key art. */
+  background:
+    radial-gradient(ellipse 62% 95% at -4% 46%, var(--uni-mint) 0%, #cfffdd 26%, #e8fff0 52%, #f8fffb 74%, #ffffff 90%),
+    #ffffff;
+}
+
+main {
+  display: grid;
+  grid-template-columns: minmax(18rem, 0.75fr) minmax(22rem, 1.25fr);
+  min-height: 100vh;
+  align-items: center;
+  gap: 2rem;
+  padding: clamp(1.5rem, 5vw, 5rem);
+}
+
+.copy { max-width: 34rem; }
+.eyebrow {
+  /* Monaspace uppercase metadata, matching the Galaxy '25 lockup treatment.
+     Theme accents are tuned for a dark stage, so blend them toward ink to stay
+     legible on the light page while keeping each theme's hue identity. */
+  font-family: 'Monaspace Neon', ui-monospace, SFMono-Regular, Menlo, monospace;
+  color: color-mix(in srgb, var(--accent, #ae85ff) 42%, var(--uni-ink));
+  font-size: 0.78rem;
+  font-weight: 600;
+  letter-spacing: 0.18em;
+  text-transform: uppercase;
+}
+h1 {
+  font-size: clamp(2.25rem, 5vw, 4.5rem);
+  font-weight: 800;
+  letter-spacing: -0.03em;
+  line-height: 0.92;
+  margin: 0.28em 0;
+  /* Participants type their own names. Long ones must wrap, never bleed
+     into the 3D viewport beside them. */
+  overflow-wrap: break-word;
+}
+#description {
+  color: var(--uni-ink-muted);
+  font-size: 1.1rem;
+  font-weight: 400;
+  line-height: 1.55;
+}
+.hint {
+  font-family: 'Monaspace Neon', ui-monospace, SFMono-Regular, Menlo, monospace;
+  color: var(--uni-ink-muted);
+  font-size: 0.75rem;
+  font-weight: 600;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+}
+
+#viewer {
+  position: relative;
+  width: 100%;
+  min-height: min(70vh, 48rem);
+  overflow: hidden;
+  border: 1px solid #170c3326;
+  border-radius: 2rem;
+  background:
+    radial-gradient(ellipse 78% 64% at 50% 44%, #2c1a52 0%, #1a0e38 38%, #0c0620 72%, #060310 100%);
+  box-shadow: 0 1.75rem 4rem #170c332e, inset 0 1px 0 #ffffff14;
+}
+
+#viewer canvas { display: block; width: 100%; height: 100%; }
+#status { position: absolute; inset: 50% auto auto 50%; transform: translate(-50%, -50%); color: #c8bfd4; }
+
+@media (max-width: 760px) {
+  main { grid-template-columns: 1fr; padding: 1.5rem; }
+  #viewer { min-height: 55vh; }
+}
