@@ -2,3 +2,12 @@ node_modules/
 out/
 store/node_modules/
 store/orders.json
+
+# Vendored upstream clone (github/myoctocat.com) - reference assets only
+vendor/
+
+# Playwright scratch output
+.playwright-mcp/
+
+# Personal octocat avatars - the face belongs to the person, not the repo
+agent/
