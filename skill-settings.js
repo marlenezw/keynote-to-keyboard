@@ -32,7 +32,18 @@ function readSkillSettings(skillPath = SKILL_PATH) {
         settings[entry[1]] = entry[2].replace(/^["']|["']$/g, '').trim();
     }
 
-    return { owner: settings.owner || '', theme: settings.theme || '', skillPath };
+    // Case-insensitive lookup so `capColor`, `capcolor` and `CapColor` all work.
+    const lower = {};
+    for (const key of Object.keys(settings)) lower[key.toLowerCase()] = settings[key];
+
+    return {
+        owner: settings.owner || '',
+        theme: settings.theme || '',
+        capColor: lower.capcolor || '',
+        legendColor: lower.legendcolor || '',
+        motif: lower.motif || '',
+        skillPath,
+    };
 }
 
 function slugify(owner) {

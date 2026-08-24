@@ -56,6 +56,15 @@ const FONT_ASSETS = new Set([
 ]);
 const MEDIA_ASSETS = new Set(["mona-hearteyes.webm", "mona-poster.png", "claim-qr.png"]);
 
+const HEX = /^#[0-9a-fA-F]{6}$/;
+function optionalHex(value, label) {
+    if (value === undefined || value === null || value === "") return null;
+    if (typeof value !== "string" || !HEX.test(value)) {
+        throw new Error(`${label} must be a #RRGGBB hex value.`);
+    }
+    return value.toUpperCase();
+}
+
 export function createClaimState(input = {}) {
     if (!input.stlPath || typeof input.stlPath !== "string") {
         throw new Error("stlPath is required.");
@@ -70,10 +79,20 @@ export function createClaimState(input = {}) {
         throw new Error("orderId and claimCode must be provided together.");
     }
 
+    const theme = THEMES[themeId];
+    const capColor = optionalHex(input.capColor, "capColor") || theme.capColor;
+    const legendColor = optionalHex(input.legendColor, "legendColor") || theme.legendColor;
+    const themeLabel = input.themeLabel?.trim() || theme.label;
+    const custom = capColor !== theme.capColor || legendColor !== theme.legendColor || themeLabel !== theme.label;
+
     return {
         ownerName: input.ownerName?.trim() || "Your Name",
         themeId,
-        theme: THEMES[themeId],
+        theme,
+        themeLabel,
+        capColor,
+        legendColor,
+        custom,
         stlPath: isAbsolute(input.stlPath) ? input.stlPath : resolve(REPO_ROOT, input.stlPath),
         order:
             input.orderId && input.claimCode
@@ -92,10 +111,11 @@ function claimStatePayload(state) {
     return {
         owner: state.ownerName,
         themeId: state.themeId,
-        themeLabel: state.theme.label,
+        themeLabel: state.themeLabel,
         blurb: state.theme.blurb,
-        capColor: state.theme.capColor,
-        legendColor: state.theme.legendColor,
+        capColor: state.capColor,
+        legendColor: state.legendColor,
+        custom: Boolean(state.custom),
         file: basename(state.stlPath),
         orderId: state.order?.orderId || "awaiting claim",
         claimCode: state.order?.claimCode || "--------",
@@ -230,6 +250,9 @@ function parseStandaloneArgs(argv) {
         stlPath: values.stl,
         ownerName: values.owner || "Your Name",
         themeId: values.theme || "debug-duck",
+        capColor: values.cap,
+        legendColor: values.legend,
+        themeLabel: values.label,
         orderId: values.order,
         claimCode: values.claim,
     };

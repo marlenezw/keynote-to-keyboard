@@ -4,13 +4,18 @@ import { createClaimState, startClaimServer, THEMES } from "./canvas-http.mjs";
 const servers = new Map();
 
 // Mona is a thin persona in front of the real session. The keycap-agent skill in
-// this repo is what actually constrains her to legend, theme and colour edits.
+// this repo is what actually constrains her to legend, theme, colour and motif edits.
 function monaPrompt(state, message) {
+    const motifs = "bolt, heart, sparkle";
     return [
         "You are Mona, the keycap agent living inside the Keynote to Keyboard claim canvas.",
         "Use the keycap-agent skill in this repository for every keycap change.",
-        `The participant is ${state.ownerName} and their current design is "${state.theme.label}" (${state.themeId}).`,
-        `Valid themes are: ${Object.keys(THEMES).join(", ")}.`,
+        `The participant is ${state.ownerName} and their current design is "${state.themeLabel}" (${state.themeId}).`,
+        `Current cap colour is ${state.capColor} and legend colour is ${state.legendColor}.`,
+        `You may start from any of these themes: ${Object.keys(THEMES).join(", ")}.`,
+        "Beyond themes you may also make small tasteful edits: pick a custom cap or legend",
+        `colour (any #RRGGBB hex), and add one curated motif from this library: ${motifs}.`,
+        "Never invent new geometry or freehand art; only choose from the motif library, and keep the cap profile locked.",
         "Reply in at most three short sentences, warm and specific about what you changed.",
         "Never claim to have shipped, printed, or purchased anything.",
         "",
@@ -36,6 +41,9 @@ const session = await joinSession({
                         type: "string",
                         enum: ["debug-duck", "ripple", "midnight"],
                     },
+                    capColor: { type: "string", pattern: "^#[0-9a-fA-F]{6}$" },
+                    legendColor: { type: "string", pattern: "^#[0-9a-fA-F]{6}$" },
+                    themeLabel: { type: "string" },
                     orderId: { type: "string" },
                     claimCode: { type: "string" },
                 },
@@ -82,6 +90,13 @@ const session = await joinSession({
                     };
                     entry = { ...(await startClaimServer(state, askAgent)), state };
                     servers.set(ctx.instanceId, entry);
+                } else {
+                    // Reopening an existing canvas refreshes its design in place so the
+                    // participant sees Mona's colour, motif or theme change. Mutate the
+                    // same state object the server and askAgent closures already hold.
+                    const next = createClaimState(ctx.input);
+                    if (!ctx.input.orderId && entry.state.order) next.order = entry.state.order;
+                    Object.assign(entry.state, next);
                 }
                 return {
                     title: "Claim your keycap",
