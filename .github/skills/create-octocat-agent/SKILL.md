@@ -77,14 +77,14 @@ put across all three, so it always feels like one assistant.
 | --- | --- |
 | **Chat** | The conversation. Every reply comes from this live Copilot session |
 | **Week** | The to-do list, the automations with Run buttons, and any reports pushed in |
-| **Stack** | The real stacked pull requests on the current branch, read live from `gh stack` |
+| **Inbox** | What the agent has been doing. One card per piece of work, kept until dismissed |
 
 The Week tab is the one that makes the canvas worth having: it survives the
 conversation. Close the chat, come back tomorrow, the list is still there.
 
-### Pushing things into the Week tab
+### Pushing things into the tabs
 
-Four canvas actions are available. Prefer them over pasting long content into
+Six canvas actions are available. Prefer them over pasting long content into
 chat — a report is much easier to read as a card than as a wall of markdown.
 
 | action | use it when |
@@ -92,12 +92,45 @@ chat — a report is much easier to read as a card than as a wall of markdown.
 | `set_tasks` | You have a to-do list for the week. Replaces the whole list |
 | `show_report` | An automation produced a report worth keeping. Pins it as a card |
 | `set_automations` | You have looked up the participant's workflows and want Run buttons for them |
+| `add_inbox` | You finished something worth reviewing later. Adds cards to the Inbox |
+| `clear_inbox` | They asked for a clean slate |
 | `focus_tab` | You want to point at a tab you just updated |
 
 When someone asks for the result of an automation, do all three: run it, call
 `show_report` with the structured result, and call `set_tasks` with the to-dos
 you pulled out of it. Then say one short sentence in chat and let the card do the
 rest.
+
+### The Inbox tab
+
+Chat scrolls away; the Inbox does not. When the agent finishes a piece of work —
+opens a stack of pull requests, runs an automation, spots something that needs a
+look — it drops a **card** there instead of burying the result in the transcript.
+
+Each card carries a `kind` (`stack`, `pr`, `run`, `mention`, `message`, `note`),
+a one-line summary, and up to four `actions`. An action is a button with a
+`prompt` attached: clicking it sends that prompt back to the agent and jumps to
+Chat. The agent writes its own buttons, so a card about a PR stack can offer
+"Walk me through it" and a card about a failed run can offer "Try again".
+
+A card with `kind: stack` and a `stackBranch` draws the **live** stack when you
+open it — it shells out to `gh stack view --json` at that moment rather than
+showing a snapshot from when the card was created. So a stack card is still
+accurate days later.
+
+```
+add_inbox items: [{
+  kind: "stack",
+  title: "Two PRs ready for review",
+  summary: "keycap-tweaks → octocat-agent",
+  source: "GitHub",
+  stackBranch: "octocat-agent",
+  actions: [{ label: "Walk me through it", prompt: "Explain what changed in each layer." }]
+}]
+```
+
+The tab shows an unread count. Opening a card marks it read; **Mark done** greys
+it and sinks it to the bottom; **Dismiss** removes it for good.
 
 Tasks tick off in the canvas and persist to `agent/canvas-board.json`, which is
 ignored — the board belongs to the person, not the repo.

@@ -21,12 +21,15 @@ function agentPrompt(state, message) {
         "by editing the yaml block in .github/skills/create-octocat-agent/SKILL.md.",
         "Use any skills available in this repository when they fit the request.",
         "",
-        "The canvas you live in has three tabs: Chat, Week, and Stack. Put things where they belong:",
+        "The canvas you live in has three tabs: Chat, Week, and Inbox. Put things where they belong:",
         "- Asked for an automation's report? Fetch it, then render it with the canvas action",
         "  `show_report` on this canvas instance. Do not paste a long report into chat.",
         "- Anything the person now has to DO belongs in `set_tasks`, so they can tick it off.",
         "- Asked what automations they have? Use `set_automations` so each one gets a Run button.",
-        "- The Stack tab reads the real stack itself; you do not need to feed it.",
+        "- Finished a piece of work? Drop a card in the Inbox with `add_inbox` so they can review it",
+        "  later: a stack of PRs you opened, an automation that ran, something that needs a look.",
+        "  Give each card `actions` - buttons whose `prompt` comes back to you when clicked.",
+        "  For a stack of PRs use kind `stack` and set `stackBranch`; the card draws the live stack.",
         "After pushing to a tab, reply in chat with a one-line summary only - the tab holds the detail.",
         "",
         "Reply in at most three short sentences unless asked for detail.",
@@ -230,13 +233,106 @@ const session = await joinSession({
                     },
                 },
                 {
+                    name: "add_inbox",
+                    description:
+                        "Drop one or more cards into the Inbox tab - work you finished or something that needs their eye. Cards stay until dismissed, so use this for anything worth reviewing later rather than burying it in chat.",
+                    inputSchema: {
+                        type: "object",
+                        additionalProperties: false,
+                        required: ["items"],
+                        properties: {
+                            items: {
+                                type: "array",
+                                minItems: 1,
+                                maxItems: 10,
+                                items: {
+                                    type: "object",
+                                    additionalProperties: false,
+                                    required: ["title", "kind"],
+                                    properties: {
+                                        id: {
+                                            type: "string",
+                                            description:
+                                                "Stable id. Re-sending the same id updates that card in place.",
+                                        },
+                                        kind: {
+                                            type: "string",
+                                            enum: [
+                                                "stack",
+                                                "pr",
+                                                "run",
+                                                "mention",
+                                                "message",
+                                                "note",
+                                            ],
+                                        },
+                                        title: { type: "string", minLength: 1 },
+                                        summary: {
+                                            type: "string",
+                                            description: "One line shown before the card is opened.",
+                                        },
+                                        detail: {
+                                            type: "string",
+                                            description: "Longer body, revealed when they open it.",
+                                        },
+                                        source: {
+                                            type: "string",
+                                            description: 'Where it came from, e.g. "GitHub".',
+                                        },
+                                        tone: { type: "string", enum: ["urgent", "soon", "calm"] },
+                                        url: { type: "string" },
+                                        stackBranch: {
+                                            type: "string",
+                                            description:
+                                                "For kind `stack`: the branch to read the live stack from.",
+                                        },
+                                        actions: {
+                                            type: "array",
+                                            maxItems: 4,
+                                            description:
+                                                "Buttons on the card. Clicking one sends its prompt back to you.",
+                                            items: {
+                                                type: "object",
+                                                additionalProperties: false,
+                                                required: ["label", "prompt"],
+                                                properties: {
+                                                    label: { type: "string", minLength: 1 },
+                                                    prompt: { type: "string", minLength: 1 },
+                                                },
+                                            },
+                                        },
+                                    },
+                                },
+                            },
+                        },
+                    },
+                    handler: async (ctx) => {
+                        const entry = requireCanvas(ctx.instanceId);
+                        return { added: await entry.addInbox(ctx.input.items) };
+                    },
+                },
+                {
+                    name: "clear_inbox",
+                    description:
+                        "Empty the Inbox tab. Use only when they ask for a clean slate - normally let cards age out naturally.",
+                    inputSchema: {
+                        type: "object",
+                        additionalProperties: false,
+                        properties: {},
+                    },
+                    handler: async (ctx) => {
+                        const entry = requireCanvas(ctx.instanceId);
+                        return { items: await entry.setInbox([]) };
+                    },
+                },
+                {
                     name: "focus_tab",
                     description: "Switch the canvas to a specific tab.",
                     inputSchema: {
                         type: "object",
                         additionalProperties: false,
                         required: ["tab"],
-                        properties: { tab: { type: "string", enum: ["chat", "week", "stack"] } },
+                        properties: { tab: { type: "string", enum: ["chat", "week", "inbox"] } },
                     },
                     handler: (ctx) => {
                         requireCanvas(ctx.instanceId).focusTab(ctx.input.tab);

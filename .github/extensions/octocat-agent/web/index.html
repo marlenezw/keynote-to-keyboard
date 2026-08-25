@@ -29,9 +29,9 @@
                     Week
                     <span class="dot" data-dot="week" hidden></span>
                 </button>
-                <button role="tab" class="tab" data-tab="stack" aria-selected="false">
-                    Stack
-                    <span class="dot" data-dot="stack" hidden></span>
+                <button role="tab" class="tab" data-tab="inbox" aria-selected="false">
+                    Inbox
+                    <span class="count" data-count="inbox" hidden>0</span>
                 </button>
             </nav>
 
@@ -54,8 +54,8 @@
                 <div class="scroll" id="week"></div>
             </section>
 
-            <section class="panel" data-panel="stack" role="tabpanel">
-                <div class="scroll" id="stack"></div>
+            <section class="panel" data-panel="inbox" role="tabpanel">
+                <div class="scroll" id="inbox"></div>
             </section>
         </main>
         <script type="module" src="agent.js"></script>

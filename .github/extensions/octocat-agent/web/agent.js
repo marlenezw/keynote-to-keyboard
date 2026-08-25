@@ -7,7 +7,7 @@ const send = $("send");
 const foot = $("foot");
 
 let busy = false;
-let board = { tasks: [], reports: [], automations: [] };
+let board = { tasks: [], reports: [], automations: [], inbox: [] };
 
 /* ---------- tabs ---------- */
 
@@ -27,7 +27,7 @@ function showTab(wanted) {
     for (const panel of panels) {
         panel.classList.toggle("is-active", panel.dataset.panel === wanted);
     }
-    if (wanted === "stack") renderStack();
+    if (wanted === "inbox") renderInbox();
 }
 
 function nudgeTab(wanted) {
@@ -317,91 +317,204 @@ function renderWeek() {
     renderReports(host);
 }
 
-/* ---------- stack tab ---------- */
+/* ---------- inbox tab ---------- */
 
-function stackNodes(payload) {
-    // gh stack view --json has shifted shape across releases, so accept the
-    // handful of keys it has used rather than pinning to one.
+// Which cards are open. Kept outside the render so a live board update never
+// slams a card shut while someone is reading it.
+const expanded = new Set();
+
+const KIND_LABEL = {
+    stack: "stack",
+    pr: "pull request",
+    run: "automation",
+    mention: "mention",
+    message: "message",
+    note: "note",
+};
+
+function stackBranches(payload) {
+    // gh stack view --json returns { trunk, currentBranch, branches: [...] }.
+    // Older builds used other keys, so fall back rather than render nothing.
     const raw = payload?.branches || payload?.stack || payload?.entries || payload;
     return Array.isArray(raw) ? raw : [];
 }
 
 function stateOf(node) {
-    const value = String(node.state || node.prState || node.status || "").toLowerCase();
+    if (node.isMerged) return "merged";
+    const value = String(node.pr?.state || node.state || node.prState || "").toLowerCase();
     if (value.includes("merge")) return "merged";
-    if (value.includes("queue")) return "queued";
+    if (value.includes("draft")) return "draft";
     if (value.includes("open")) return "open";
     return "";
 }
 
-async function renderStack() {
-    const host = $("stack");
-    host.replaceChildren();
-
-    const block = el("section", "block");
-    const head = el("div", "block-head");
-    head.append(el("h2", "block-title", "Stacked pull requests"));
-    const refresh = el("button", "ghost", "Refresh");
-    refresh.type = "button";
-    refresh.disabled = true;
-    head.append(refresh);
-    block.append(head);
-    block.append(el("p", "empty", "Reading your stack…"));
-    host.append(block);
-
-    const payload = await fetch("/stack", { cache: "no-store" })
-        .then((response) => response.json())
-        .catch((error) => ({ error: error.message }));
-
-    block.replaceChildren();
-    const head2 = el("div", "block-head");
-    head2.append(el("h2", "block-title", "Stacked pull requests"));
-    if (payload.branch) head2.append(el("span", "block-meta", payload.branch));
-    const refresh2 = el("button", "ghost", "Refresh");
-    refresh2.type = "button";
-    refresh2.addEventListener("click", renderStack);
-    head2.append(refresh2);
-    block.append(head2);
-
-    const nodes = stackNodes(payload.stack);
+function stackRail(payload) {
+    const wrap = el("div", "card-stack");
+    const nodes = stackBranches(payload.stack);
 
     if (payload.error || !nodes.length) {
-        const note = el("p", "empty");
-        note.append(
-            document.createTextNode(
-                payload.error || "No branches in this stack yet.",
-            ),
-        );
-        block.append(note);
-
-        const ask2 = el("button", "ghost", "Ask about stacked PRs");
-        ask2.type = "button";
-        ask2.style.marginTop = "10px";
-        ask2.addEventListener("click", () =>
-            ask("Explain how stacked PRs work in this repo and how I would start one.", {
-                echo: "How do stacked PRs work here?",
-            }),
-        );
-        block.append(ask2);
-        return;
+        wrap.append(el("p", "empty", payload.error || "No branches in this stack yet."));
+        return wrap;
     }
 
     const rail = el("div", "rail");
     // Trunk at the bottom, newest work at the top - the way a stack is drawn.
     for (const node of [...nodes].reverse()) {
-        const isCurrent = Boolean(node.current ?? node.isCurrent);
+        const isCurrent = Boolean(node.isCurrent ?? node.current);
         const row = el("div", `node ${stateOf(node)}${isCurrent ? " current" : ""}`);
-
-        const branch = node.branch || node.name || node.headRefName || "branch";
-        const number = node.number ?? node.prNumber;
+        const branch = node.name || node.branch || node.headRefName || "branch";
+        const number = node.pr?.number ?? node.number;
         row.append(el("div", "node-branch", number ? `${branch}  #${number}` : branch));
-
-        const title = node.title || node.prTitle;
-        if (title) row.append(el("div", "node-title", title));
+        if (node.needsRebase) row.append(el("div", "node-title", "needs rebase"));
         rail.append(row);
     }
-    rail.append(el("div", "trunk", payload.stack?.trunk || payload.stack?.base || "main"));
-    block.append(rail);
+    rail.append(el("div", "trunk", payload.stack?.trunk || "main"));
+    wrap.append(rail);
+    return wrap;
+}
+
+async function setInboxStatus(id, status) {
+    const item = (board.inbox || []).find((candidate) => candidate.id === id);
+    if (!item || item.status === status) return;
+    item.status = status;
+    renderInbox();
+    await fetch("/inbox/status", {
+        method: "POST",
+        headers: { "content-type": "application/json" },
+        body: JSON.stringify({ id, status }),
+    }).catch(() => {});
+}
+
+async function dismissInbox(id) {
+    board.inbox = (board.inbox || []).filter((candidate) => candidate.id !== id);
+    expanded.delete(id);
+    renderInbox();
+    await fetch("/inbox/dismiss", {
+        method: "POST",
+        headers: { "content-type": "application/json" },
+        body: JSON.stringify({ id }),
+    }).catch(() => {});
+}
+
+function renderCard(item) {
+    const open = expanded.has(item.id);
+    const card = el("article", `card kind-${item.kind} tone-${item.tone} is-${item.status}`);
+    if (open) card.classList.add("is-open");
+
+    const head = el("button", "card-head");
+    head.type = "button";
+    head.setAttribute("aria-expanded", String(open));
+
+    const top = el("div", "card-top");
+    top.append(el("span", "card-kind", KIND_LABEL[item.kind] || item.kind));
+    if (item.status === "unread") top.append(el("span", "card-new", "new"));
+    const when = relative(item.receivedAt);
+    if (item.source || when) {
+        top.append(el("span", "card-meta", [item.source, when].filter(Boolean).join(" · ")));
+    }
+    head.append(top);
+    head.append(el("h3", "card-title", item.title));
+    if (item.summary) head.append(el("p", "card-summary", item.summary));
+    card.append(head);
+
+    head.addEventListener("click", () => {
+        if (expanded.has(item.id)) expanded.delete(item.id);
+        else expanded.add(item.id);
+        // Opening a card is what counts as reading it.
+        if (item.status === "unread") setInboxStatus(item.id, "read");
+        else renderInbox();
+    });
+
+    if (!open) return card;
+
+    const body = el("div", "card-body");
+    if (item.detail) body.append(el("p", "card-detail", item.detail));
+
+    if (item.kind === "stack") {
+        const slot = el("div", "card-stack");
+        slot.append(el("p", "empty", "Reading the stack…"));
+        body.append(slot);
+        // Live, not a snapshot: the stack may have moved since the card landed.
+        const query = item.stackBranch ? `?branch=${encodeURIComponent(item.stackBranch)}` : "";
+        fetch(`/stack${query}`, { cache: "no-store" })
+            .then((response) => response.json())
+            .then((payload) => slot.replaceWith(stackRail(payload)))
+            .catch((error) => slot.replaceChildren(el("p", "empty", error.message)));
+    }
+
+    if (item.actions.length) {
+        const row = el("div", "card-actions");
+        for (const action of item.actions) {
+            const button = el("button", "ghost", action.label);
+            button.type = "button";
+            button.addEventListener("click", () => ask(action.prompt, { echo: action.label }));
+            row.append(button);
+        }
+        body.append(row);
+    }
+
+    const foot = el("div", "card-foot");
+    const done = el("button", "link", item.status === "done" ? "Mark as not done" : "Mark done");
+    done.type = "button";
+    done.addEventListener("click", () =>
+        setInboxStatus(item.id, item.status === "done" ? "read" : "done"),
+    );
+    const dismiss = el("button", "link", "Dismiss");
+    dismiss.type = "button";
+    dismiss.addEventListener("click", () => dismissInbox(item.id));
+    foot.append(done, dismiss);
+    if (item.url) {
+        const open2 = el("a", "link", "Open on GitHub");
+        open2.href = item.url;
+        open2.target = "_blank";
+        open2.rel = "noreferrer";
+        foot.append(open2);
+    }
+    body.append(foot);
+
+    card.append(body);
+    return card;
+}
+
+function renderInbox() {
+    const host = $("inbox");
+    host.replaceChildren();
+
+    const items = [...(board.inbox || [])].sort((a, b) => {
+        // Finished work sinks; everything else is newest-first.
+        const doneA = a.status === "done" ? 1 : 0;
+        const doneB = b.status === "done" ? 1 : 0;
+        if (doneA !== doneB) return doneA - doneB;
+        return String(b.receivedAt).localeCompare(String(a.receivedAt));
+    });
+
+    const block = el("section", "block");
+    const head = el("div", "block-head");
+    head.append(el("h2", "block-title", "Agent inbox"));
+    const unread = items.filter((item) => item.status === "unread").length;
+    head.append(el("span", "block-meta", unread ? `${unread} unread` : `${items.length} items`));
+    block.append(head);
+
+    if (!items.length) {
+        block.append(
+            el(
+                "p",
+                "empty",
+                "Nothing here yet. When your agent finishes something - a stack of PRs, an automation run, a draft - it lands here.",
+            ),
+        );
+    }
+    host.append(block);
+
+    for (const item of items) host.append(renderCard(item));
+}
+
+function syncInboxBadge() {
+    const unread = (board.inbox || []).filter((item) => item.status === "unread").length;
+    const badge = document.querySelector('[data-count="inbox"]');
+    if (!badge) return;
+    badge.textContent = String(unread);
+    badge.hidden = unread === 0;
 }
 
 /* ---------- board wiring ---------- */
@@ -411,12 +524,19 @@ async function loadBoard() {
         .then((response) => response.json())
         .catch(() => board);
     renderWeek();
+    renderInbox();
+    syncInboxBadge();
 }
 
 events.addEventListener("board", (event) => {
+    const previous = (board.inbox || []).length;
     board = JSON.parse(event.data);
     renderWeek();
-    nudgeTab("week");
+    renderInbox();
+    syncInboxBadge();
+    // Only pull attention to the tab that actually changed.
+    if ((board.inbox || []).length > previous) nudgeTab("inbox");
+    else nudgeTab("week");
 });
 
 events.addEventListener("focus", (event) => {

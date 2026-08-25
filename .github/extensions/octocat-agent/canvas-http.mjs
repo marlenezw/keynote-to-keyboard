@@ -153,8 +153,18 @@ async function readableAvatar(path) {
  * return to rather than a message that scrolled past.
  * ------------------------------------------------------------------------- */
 
-const EMPTY_BOARD = Object.freeze({ tasks: [], reports: [], automations: [], updatedAt: null });
+const EMPTY_BOARD = Object.freeze({
+    tasks: [],
+    reports: [],
+    automations: [],
+    inbox: [],
+    updatedAt: null,
+});
 const MAX_REPORTS = 6;
+const MAX_INBOX = 40;
+
+const INBOX_KINDS = new Set(["stack", "pr", "run", "mention", "message", "note"]);
+const INBOX_STATUS = new Set(["unread", "read", "done"]);
 
 function normalizeTask(task, index) {
     return {
@@ -189,6 +199,31 @@ function normalizeReport(report) {
     };
 }
 
+function normalizeInboxItem(item, index) {
+    const kind = String(item?.kind || "note");
+    const status = String(item?.status || "unread");
+    const actions = Array.isArray(item?.actions) ? item.actions : [];
+    return {
+        id: String(item?.id || `inbox-${Date.now()}-${index}`),
+        kind: INBOX_KINDS.has(kind) ? kind : "note",
+        title: String(item?.title || "Untitled").slice(0, 240),
+        summary: item?.summary ? String(item.summary).slice(0, 400) : "",
+        detail: item?.detail ? String(item.detail).slice(0, 4000) : "",
+        source: item?.source ? String(item.source).slice(0, 80) : "",
+        tone: ["urgent", "soon", "calm"].includes(item?.tone) ? item.tone : "calm",
+        status: INBOX_STATUS.has(status) ? status : "unread",
+        receivedAt: item?.receivedAt ? String(item.receivedAt) : new Date().toISOString(),
+        // Set on a `stack` card so the page can pull the live stack on expand
+        // rather than trusting a snapshot the agent took minutes ago.
+        stackBranch: item?.stackBranch ? String(item.stackBranch).slice(0, 200) : "",
+        url: item?.url ? String(item.url).slice(0, 500) : "",
+        actions: actions.slice(0, 4).map((action) => ({
+            label: String(action?.label || "Ask").slice(0, 40),
+            prompt: String(action?.prompt || "").slice(0, 1000),
+        })).filter((action) => action.prompt),
+    };
+}
+
 function normalizeAutomation(automation) {
     const status = String(automation?.status || "");
     return {
@@ -202,18 +237,20 @@ function normalizeAutomation(automation) {
 }
 
 function loadBoard() {
-    if (!existsSync(BOARD_PATH)) return { ...EMPTY_BOARD, tasks: [], reports: [], automations: [] };
+    const empty = () => ({ ...EMPTY_BOARD, tasks: [], reports: [], automations: [], inbox: [] });
+    if (!existsSync(BOARD_PATH)) return empty();
     try {
         const saved = JSON.parse(readFileSync(BOARD_PATH, "utf8"));
         return {
             tasks: (saved.tasks || []).map(normalizeTask),
             reports: (saved.reports || []).map(normalizeReport),
             automations: (saved.automations || []).map(normalizeAutomation),
+            inbox: (saved.inbox || []).map(normalizeInboxItem),
             updatedAt: saved.updatedAt || null,
         };
     } catch {
         // A corrupt board should never stop the canvas opening mid-demo.
-        return { ...EMPTY_BOARD, tasks: [], reports: [], automations: [] };
+        return empty();
     }
 }
 
@@ -230,7 +267,7 @@ async function saveBoard(board) {
  * your real stack, refreshed on demand, not a picture of one.
  * ------------------------------------------------------------------------- */
 
-async function readStack() {
+async function readStack(wanted = "") {
     let branch = "";
     try {
         const { stdout } = await run("git", ["rev-parse", "--abbrev-ref", "HEAD"], {
@@ -242,18 +279,25 @@ async function readStack() {
         /* branch is a nicety, not a requirement */
     }
 
+    // A card can name the branch its stack lives on, so expanding an old card
+    // still shows the right stack even after you have moved on. Reject anything
+    // that git would not accept as a ref, and anything `gh` could read as a flag.
+    const target =
+        /^[\w.][\w./-]{0,199}$/.test(wanted) && !wanted.includes("..") ? wanted : "";
+    const args = target ? ["stack", "view", "--json", target] : ["stack", "view", "--json"];
+
     try {
-        const { stdout } = await run("gh", ["stack", "view", "--json"], {
+        const { stdout } = await run("gh", args, {
             cwd: REPO_ROOT,
             timeout: 20_000,
             maxBuffer: 2 * 1024 * 1024,
         });
-        return { branch, stack: JSON.parse(stdout), error: null };
+        return { branch: target || branch, stack: JSON.parse(stdout), error: null };
     } catch (error) {
         const detail = String(error?.stderr || error?.message || "").trim();
         const notStacked = /not part of a stack|no stack/i.test(detail);
         return {
-            branch,
+            branch: target || branch,
             stack: null,
             error: notStacked
                 ? `This branch isn't part of a stack yet. Run \`gh stack init\` to start one.`
@@ -317,8 +361,11 @@ export async function startAgentServer(state, askAgent = null) {
             send(JSON.stringify(payload), MIME[".json"], statusCode);
 
         let pathname;
+        let query = new URLSearchParams();
         try {
-            pathname = decodeURIComponent(new URL(request.url, "http://127.0.0.1").pathname);
+            const parsed = new URL(request.url, "http://127.0.0.1");
+            pathname = decodeURIComponent(parsed.pathname);
+            query = parsed.searchParams;
         } catch {
             return send("Malformed request URL", "text/plain; charset=utf-8", 400);
         }
@@ -379,8 +426,31 @@ export async function startAgentServer(state, askAgent = null) {
                 return sendJson({ ok: true, status: task.status });
             }
 
+            if (pathname === "/inbox/status") {
+                if (request.method !== "POST") return send("Method not allowed", "text/plain", 405);
+                const { id, status } = JSON.parse((await readBody(request)) || "{}");
+                const item = board.inbox.find((candidate) => candidate.id === id);
+                if (!item) return sendJson({ error: "Unknown item." }, 404);
+                if (!INBOX_STATUS.has(status)) return sendJson({ error: "Unknown status." }, 400);
+                item.status = status;
+                await saveBoard(board);
+                broadcast("board", board);
+                return sendJson({ ok: true, status: item.status });
+            }
+
+            if (pathname === "/inbox/dismiss") {
+                if (request.method !== "POST") return send("Method not allowed", "text/plain", 405);
+                const { id } = JSON.parse((await readBody(request)) || "{}");
+                const before = board.inbox.length;
+                board.inbox = board.inbox.filter((candidate) => candidate.id !== id);
+                if (board.inbox.length === before) return sendJson({ error: "Unknown item." }, 404);
+                await saveBoard(board);
+                broadcast("board", board);
+                return sendJson({ ok: true });
+            }
+
             if (pathname === "/stack") {
-                return sendJson(await readStack());
+                return sendJson(await readStack(query.get("branch") || ""));
             }
 
             if (pathname.startsWith("/fonts/")) {
@@ -485,6 +555,25 @@ export async function startAgentServer(state, askAgent = null) {
             );
             await publishBoard();
             return board.automations.length;
+        },
+        addInbox: async (items) => {
+            const incoming = (Array.isArray(items) ? items : [items]).map(normalizeInboxItem);
+            // Re-delivering a card replaces the old one and floats it back to
+            // the top, so an agent can update a card in place as work moves on.
+            const ids = new Set(incoming.map((item) => item.id));
+            board.inbox = [...incoming, ...board.inbox.filter((item) => !ids.has(item.id))].slice(
+                0,
+                MAX_INBOX,
+            );
+            await publishBoard();
+            return incoming.length;
+        },
+        setInbox: async (items) => {
+            board.inbox = (Array.isArray(items) ? items : [])
+                .map(normalizeInboxItem)
+                .slice(0, MAX_INBOX);
+            await publishBoard();
+            return board.inbox.length;
         },
         showReport: async (report) => {
             const next = normalizeReport(report);
