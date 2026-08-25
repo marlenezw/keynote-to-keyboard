@@ -267,14 +267,80 @@ async function saveBoard(board) {
  * your real stack, refreshed on demand, not a picture of one.
  * ------------------------------------------------------------------------- */
 
+// `gh stack view --json` only ever reports the *current* branch's stack, so a
+// card that names its own branch has to be answered another way: walk the PR
+// base chain. That also works for stacks this clone never created locally.
+async function stackFromPullRequests(branch) {
+    const { stdout } = await run(
+        "gh",
+        [
+            "pr",
+            "list",
+            "--state",
+            "all",
+            "--limit",
+            "100",
+            "--json",
+            "number,url,state,headRefName,baseRefName,isDraft",
+        ],
+        { cwd: REPO_ROOT, timeout: 20_000, maxBuffer: 4 * 1024 * 1024 },
+    );
+
+    const byHead = new Map();
+    const byBase = new Map();
+    for (const pr of JSON.parse(stdout)) {
+        // Keep the newest PR per branch if a branch was reopened.
+        if (!byHead.has(pr.headRefName)) byHead.set(pr.headRefName, pr);
+        if (!byBase.has(pr.baseRefName)) byBase.set(pr.baseRefName, pr);
+    }
+
+    const chain = [];
+    const seen = new Set();
+
+    // Walk down to the trunk...
+    let cursor = branch;
+    while (cursor && byHead.has(cursor) && !seen.has(cursor)) {
+        seen.add(cursor);
+        const pr = byHead.get(cursor);
+        chain.unshift(pr);
+        cursor = pr.baseRefName;
+    }
+    if (!chain.length) return null;
+
+    // ...then up to the top, so naming any layer shows the whole stack.
+    cursor = chain[chain.length - 1].headRefName;
+    while (cursor && byBase.has(cursor) && !seen.has(byBase.get(cursor).headRefName)) {
+        const pr = byBase.get(cursor);
+        seen.add(pr.headRefName);
+        chain.push(pr);
+        cursor = pr.headRefName;
+    }
+    return {
+        trunk: chain[0].baseRefName,
+        currentBranch: branch,
+        branches: chain.map((pr) => ({
+            name: pr.headRefName,
+            isCurrent: pr.headRefName === branch,
+            isMerged: pr.state === "MERGED",
+            isQueued: false,
+            needsRebase: false,
+            pr: {
+                number: pr.number,
+                url: pr.url,
+                state: pr.isDraft ? "DRAFT" : pr.state,
+            },
+        })),
+    };
+}
+
 async function readStack(wanted = "") {
-    let branch = "";
+    let current = "";
     try {
         const { stdout } = await run("git", ["rev-parse", "--abbrev-ref", "HEAD"], {
             cwd: REPO_ROOT,
             timeout: 5_000,
         });
-        branch = stdout.trim();
+        current = stdout.trim();
     } catch {
         /* branch is a nicety, not a requirement */
     }
@@ -284,25 +350,38 @@ async function readStack(wanted = "") {
     // that git would not accept as a ref, and anything `gh` could read as a flag.
     const target =
         /^[\w.][\w./-]{0,199}$/.test(wanted) && !wanted.includes("..") ? wanted : "";
-    const args = target ? ["stack", "view", "--json", target] : ["stack", "view", "--json"];
+    const branch = target || current;
+
+    // Local state is richer (it knows about needsRebase), so prefer it whenever
+    // the question is about the branch we are actually standing on.
+    if (branch === current) {
+        try {
+            const { stdout } = await run("gh", ["stack", "view", "--json"], {
+                cwd: REPO_ROOT,
+                timeout: 20_000,
+                maxBuffer: 2 * 1024 * 1024,
+            });
+            return { branch, stack: JSON.parse(stdout), error: null };
+        } catch {
+            /* fall through to the PR chain */
+        }
+    }
 
     try {
-        const { stdout } = await run("gh", args, {
-            cwd: REPO_ROOT,
-            timeout: 20_000,
-            maxBuffer: 2 * 1024 * 1024,
-        });
-        return { branch: target || branch, stack: JSON.parse(stdout), error: null };
-    } catch (error) {
-        const detail = String(error?.stderr || error?.message || "").trim();
-        const notStacked = /not part of a stack|no stack/i.test(detail);
+        const stack = await stackFromPullRequests(branch);
+        if (stack) return { branch, stack, error: null };
         return {
-            branch: target || branch,
+            branch,
             stack: null,
-            error: notStacked
-                ? `This branch isn't part of a stack yet. Run \`gh stack init\` to start one.`
-                : detail || "Could not read the stack.",
-            recoverable: notStacked,
+            error: `No pull request opens from \`${branch}\`, so there is no stack to draw yet.`,
+            recoverable: true,
+        };
+    } catch (error) {
+        return {
+            branch,
+            stack: null,
+            error: String(error?.stderr || error?.message || "").trim() ||
+                "Could not read the stack.",
         };
     }
 }

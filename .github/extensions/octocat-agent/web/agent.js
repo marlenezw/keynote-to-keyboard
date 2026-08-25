@@ -341,6 +341,7 @@ function stackBranches(payload) {
 
 function stateOf(node) {
     if (node.isMerged) return "merged";
+    if (node.isQueued) return "queued";
     const value = String(node.pr?.state || node.state || node.prState || "").toLowerCase();
     if (value.includes("merge")) return "merged";
     if (value.includes("draft")) return "draft";
