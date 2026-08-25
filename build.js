@@ -1,10 +1,16 @@
 const fs = require('fs');
 const stl = require('@jscad/stl-serializer');
-const { keycap } = require('./keycap.js');
+const { keycap, MOTIF_NAMES } = require('./keycap.js');
 const { THEMES } = require('./themes.js');
 const { readSkillSettings, slugify, RELATIVE_SKILL } = require('./skill-settings.js');
 
-const { owner: rawOwner, theme: skillTheme } = readSkillSettings();
+const {
+  owner: rawOwner,
+  theme: skillTheme,
+  capColor: rawCapColor,
+  legendColor: rawLegendColor,
+  motif: rawMotif,
+} = readSkillSettings();
 
 const which = process.argv[2];
 const list = which ? [which] : Object.keys(THEMES);
@@ -22,6 +28,27 @@ if (!THEMES[selectedTheme]) {
   process.exit(1);
 }
 
+// Optional "tasteful tweaks" the agent may layer on top of the selected theme:
+// a custom cap/legend colour and a motif from the curated library. They apply
+// to the selected keycap only; the other themes stay standard.
+const HEX = /^#[0-9a-f]{6}$/i;
+function overrideColor(value, label) {
+  if (!value) return null;
+  if (!HEX.test(value)) {
+    console.error(`Invalid ${label} "${value}" in ${RELATIVE_SKILL}. Use a #RRGGBB hex value.`);
+    process.exit(1);
+  }
+  return value.toUpperCase();
+}
+const capOverride = overrideColor(rawCapColor, 'capColor');
+const legendOverride = overrideColor(rawLegendColor, 'legendColor');
+const motifOverride = (rawMotif || '').trim().toLowerCase();
+if (motifOverride && !MOTIF_NAMES.includes(motifOverride)) {
+  console.error(`Unknown motif "${motifOverride}" in ${RELATIVE_SKILL}. Choose: ${MOTIF_NAMES.join(', ')}`);
+  process.exit(1);
+}
+const hasTweak = Boolean(capOverride || legendOverride || motifOverride);
+
 fs.mkdirSync('out', { recursive: true });
 
 // Participants retype their name while the live preview is running, so every
@@ -38,14 +65,16 @@ const generated = {};
 for (const key of list) {
   const t = THEMES[key];
   if (!t) { console.error('unknown theme', key); process.exit(1); }
-  const geo = keycap({ motif: t.motif });
+  const motif = key === selectedTheme && motifOverride ? motifOverride : t.motif;
+  const geo = keycap({ motif });
   const data = stl.serialize({ binary: true }, geo);
   const buf = Buffer.concat(data.map(d => Buffer.from(d)));
   const file = `${ownerSlug}-${key}.stl`;
   fs.writeFileSync(`out/${file}`, buf);
   generated[key] = file;
   const selected = key === selectedTheme ? ' ← selected' : '';
-  console.log(`✓ ${t.label.padEnd(20)} out/${file}  ${(buf.length/1024).toFixed(0)} KB${selected}`);
+  const tweak = key === selectedTheme && hasTweak ? ' · custom' : '';
+  console.log(`✓ ${t.label.padEnd(20)} out/${file}  ${(buf.length/1024).toFixed(0)} KB${selected}${tweak}`);
 }
 
 const manifest = {
@@ -54,7 +83,15 @@ const manifest = {
   themes: Object.fromEntries(
     Object.entries(THEMES)
       .filter(([key]) => generated[key])
-      .map(([key, theme]) => [key, { ...theme, file: generated[key] }]),
+      .map(([key, theme]) => {
+        const isSelected = key === selectedTheme;
+        const capColor = isSelected && capOverride ? capOverride : theme.capColor;
+        const legendColor = isSelected && legendOverride ? legendOverride : theme.legendColor;
+        const motif = isSelected && motifOverride ? motifOverride : theme.motif;
+        const custom = isSelected && hasTweak;
+        const label = custom ? `${theme.label} · custom` : theme.label;
+        return [key, { ...theme, label, capColor, legendColor, motif, custom, file: generated[key] }];
+      }),
   ),
 };
 fs.writeFileSync('out/manifest.json', `${JSON.stringify(manifest, null, 2)}\n`);

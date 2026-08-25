@@ -13,8 +13,10 @@ This is the only block you edit. Change the two values, save the file, and the
 live preview updates on its own.
 
 ```yaml
-owner: Your Name
-theme: debug-duck
+owner: Carlotta
+theme: ripple
+capColor: "#C13AD6"
+motif: bolt
 ```
 
 ## Themes
@@ -26,6 +28,22 @@ Pick exactly one `theme` id from this list:
 | `debug-duck` | yellow | burnt-orange duck |
 | `ripple` | violet | mint ripple |
 | `midnight` | midnight navy | lilac constellation |
+
+## Optional tweaks
+
+The two lines above are all the workshop demo needs. If you want to go further,
+you can add any of these optional keys to the same yaml block. They apply to the
+selected theme only; leave them out for the standard look.
+
+```yaml
+capColor: "#6C4FD0"     # any #RRGGBB hex for the cap
+legendColor: "#C9A9FF"  # any #RRGGBB hex for the legend/motif
+motif: bolt             # one motif id from the library below
+```
+
+Motif ids: `duck`, `ripple`, `constellation`, `bolt`, `heart`, `sparkle`. The
+cap shape itself never changes — only its colours and which small motif sits on
+top.
 
 ## Workflow
 

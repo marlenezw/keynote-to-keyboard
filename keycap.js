@@ -101,7 +101,51 @@ function constellationMotif() {
   return union(...stars, ...lines);
 }
 
-const MOTIFS = { duck: duckMotif, ripple: rippleMotif, constellation: constellationMotif };
+// Extra curated motifs. These are the tasteful additions Mona may pick from
+// beyond the three themes. They stay inside the ~11mm legend clip and are built
+// from the same primitives as the originals so they emboss and print cleanly.
+
+function boltShape() {
+  // Two overlapping convex strokes make a robust, printable zig-zag bolt.
+  const upper = polygon({ points: [[1.5, 3.2], [0.3, 3.2], [-1.5, 0.3], [-0.3, 0.3]] });
+  const lower = polygon({ points: [[-1.1, 0.9], [0.5, 0.9], [1.6, -3.4]] });
+  return union(upper, lower);
+}
+
+function boltMotif() {
+  // "Some" thunder bolts: one bold strike plus a smaller spark beside it.
+  const main = translate([-1.3, 0], boltShape());
+  const spark = translate([2.6, 1.1], scale([0.55, 0.55], boltShape()));
+  return union(main, spark);
+}
+
+function heartMotif() {
+  const lobe = 1.7;
+  const left = translate([-1.3, 1.2], circle({ radius: lobe, segments: 40 }));
+  const right = translate([1.3, 1.2], circle({ radius: lobe, segments: 40 }));
+  const point = polygon({ points: [[-2.9, 1.4], [2.9, 1.4], [0, -3.3]] });
+  return union(left, right, point);
+}
+
+function sparkleMotif() {
+  // A four-point star plus two small twinkles.
+  const star = (s, dx, dy) => translate([dx, dy], scale([s, s], polygon({
+    points: [[0, 3.4], [0.9, 0.9], [3.4, 0], [0.9, -0.9], [0, -3.4], [-0.9, -0.9], [-3.4, 0], [-0.9, 0.9]],
+  })));
+  return union(star(1.0, -0.6, -0.2), star(0.42, 2.8, 2.1), star(0.34, -2.9, 1.9));
+}
+
+const MOTIFS = {
+  duck: duckMotif,
+  ripple: rippleMotif,
+  constellation: constellationMotif,
+  bolt: boltMotif,
+  heart: heartMotif,
+  sparkle: sparkleMotif,
+};
+
+// Curated palette of motif ids the agent may choose from.
+const MOTIF_NAMES = Object.keys(MOTIFS);
 
 const EMBOSS = 0.75;
 
@@ -129,4 +173,4 @@ function keycap(opts = {}) {
   return union(body, emboss, stem());
 }
 
-module.exports = { keycap, BASE, TOP, HEIGHT };
+module.exports = { keycap, MOTIFS, MOTIF_NAMES, BASE, TOP, HEIGHT };
