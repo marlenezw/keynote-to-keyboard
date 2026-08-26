@@ -1,0 +1,54 @@
+<!doctype html>
+<html lang="en">
+    <head>
+        <meta charset="utf-8" />
+        <meta name="viewport" content="width=device-width, initial-scale=1" />
+        <title>GitHub Virtual Universe — run of show</title>
+        <link rel="icon" href="data:," />
+        <link rel="stylesheet" href="program.css" />
+    </head>
+    <body>
+        <main class="shell">
+            <header class="hero">
+                <img class="hero-card" id="heroCard" alt="GitHub Virtual Universe" />
+                <div class="hero-meta">
+                    <div class="clock">
+                        <span class="clock-total" id="clockTotal">60</span>
+                        <span class="clock-unit">minutes total</span>
+                    </div>
+                    <button class="ghost" id="exportOutline" title="Save this outline to a file you can send to someone">
+                        Export
+                    </button>
+                    <button class="ghost" id="importOutline" title="Load an outline someone sent you">
+                        Import
+                    </button>
+                    <input type="file" id="importFile" accept="application/json,.json" hidden />
+                    <button class="ghost" id="resetAll" title="Restore the original outline">
+                        Reset outline
+                    </button>
+                </div>
+            </header>
+
+            <nav class="tabs" role="tablist" aria-label="Programme sections">
+                <button role="tab" class="tab is-active" data-section="1" aria-selected="true">
+                    <span class="tab-index">01</span>
+                    <span class="tab-name">GitHub</span>
+                    <span class="tab-budget" data-budget="1"></span>
+                </button>
+                <button role="tab" class="tab" data-section="2" aria-selected="false">
+                    <span class="tab-index">02</span>
+                    <span class="tab-name">Copilot</span>
+                    <span class="tab-budget" data-budget="2"></span>
+                </button>
+                <button role="tab" class="tab" data-section="3" aria-selected="false">
+                    <span class="tab-index">03</span>
+                    <span class="tab-name">Keynote</span>
+                    <span class="tab-budget" data-budget="3"></span>
+                </button>
+            </nav>
+
+            <div class="panels" id="panels"></div>
+        </main>
+        <script type="module" src="program.js"></script>
+    </body>
+</html>
