@@ -1,0 +1,63 @@
+<!doctype html>
+<html lang="en">
+    <head>
+        <meta charset="utf-8" />
+        <meta name="viewport" content="width=device-width, initial-scale=1" />
+        <title>Your Octocat agent</title>
+        <link rel="icon" href="data:," />
+        <link rel="stylesheet" href="agent.css" />
+    </head>
+    <body>
+        <main class="shell">
+            <header class="identity">
+                <div class="portrait">
+                    <div class="halo" aria-hidden="true"></div>
+                    <img id="avatar" alt="" />
+                </div>
+                <div class="who">
+                    <p class="role" id="role">Work assistant</p>
+                    <h1 class="name" id="name">Mona</h1>
+                    <p class="tagline" id="tagline"></p>
+                </div>
+            </header>
+
+            <nav class="tabs" role="tablist" aria-label="Agent views">
+                <button role="tab" class="tab is-active" data-tab="chat" aria-selected="true">
+                    Chat
+                </button>
+                <button role="tab" class="tab" data-tab="week" aria-selected="false">
+                    Week
+                    <span class="dot" data-dot="week" hidden></span>
+                </button>
+                <button role="tab" class="tab" data-tab="inbox" aria-selected="false">
+                    Inbox
+                    <span class="count" data-count="inbox" hidden>0</span>
+                </button>
+            </nav>
+
+            <section class="panel is-active" data-panel="chat" role="tabpanel">
+                <div class="log" id="log" role="log" aria-live="polite"></div>
+                <form class="composer" id="composer" autocomplete="off">
+                    <input
+                        id="message"
+                        name="message"
+                        type="text"
+                        placeholder="Ask your agent something…"
+                        aria-label="Message your agent"
+                    />
+                    <button type="submit" id="send">Send</button>
+                </form>
+                <p class="foot" id="foot"></p>
+            </section>
+
+            <section class="panel" data-panel="week" role="tabpanel">
+                <div class="scroll" id="week"></div>
+            </section>
+
+            <section class="panel" data-panel="inbox" role="tabpanel">
+                <div class="scroll" id="inbox"></div>
+            </section>
+        </main>
+        <script type="module" src="agent.js"></script>
+    </body>
+</html>
