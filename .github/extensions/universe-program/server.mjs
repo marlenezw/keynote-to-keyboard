@@ -5,6 +5,7 @@ import { join, dirname, extname, normalize } from "node:path";
 import { fileURLToPath } from "node:url";
 
 import { EVENT, VIDEOS, MOMENTS, SECTIONS, BUDGET_MINUTES } from "./program-data.mjs";
+import { SHOTS } from "./shots.mjs";
 
 const EXTENSION_DIR = dirname(fileURLToPath(import.meta.url));
 const WEB_ROOT = join(EXTENSION_DIR, "web");
@@ -38,6 +39,61 @@ function loadSections() {
     } catch {
         return defaults();
     }
+}
+
+const KINDS = new Set(["demo", "talk", "live", "explain", "handoff"]);
+
+function text(value, limit = 2000) {
+    return typeof value === "string" ? value.slice(0, limit) : "";
+}
+
+function adoptBlock(raw, sectionId, index, slugs) {
+    const where = `section "${sectionId}", segment ${index + 1}`;
+    if (!raw || typeof raw !== "object" || Array.isArray(raw)) {
+        throw new Error(`${where} is not a segment`);
+    }
+    const minutes = Number(raw.minutes);
+    if (!Number.isFinite(minutes) || minutes < 0 || minutes > 240) {
+        throw new Error(`${where} has invalid minutes`);
+    }
+    const block = {
+        minutes: Math.round(minutes * 10) / 10,
+        title: text(raw.title, 200),
+        note: text(raw.note),
+        presenter: text(raw.presenter, 200),
+        kind: KINDS.has(raw.kind) ? raw.kind : "talk",
+    };
+    // Drop references to moments this copy of the canvas does not know about,
+    // rather than rendering a card with nothing behind it.
+    if (typeof raw.moment === "string" && slugs.has(raw.moment)) block.moment = raw.moment;
+    return block;
+}
+
+// An imported outline is merged over the defaults exactly like saved state, so a
+// file written by an older copy cannot delete sections that have since been added.
+export function adoptSections(incoming) {
+    if (!Array.isArray(incoming)) throw new Error("file has no sections array");
+    const slugs = new Set(MOMENTS.map((moment) => moment.slug));
+    let matched = 0;
+
+    const merged = defaults().map((section) => {
+        const match = incoming.find((candidate) => candidate?.id === section.id);
+        if (!match) return section;
+        if (!Array.isArray(match.blocks)) {
+            throw new Error(`section "${section.id}" has no segments`);
+        }
+        matched += 1;
+        return {
+            ...section,
+            notes: typeof match.notes === "string" ? match.notes.slice(0, 20000) : section.notes,
+            blocks: match.blocks.map((block, index) =>
+                adoptBlock(block, section.id, index, slugs),
+            ),
+        };
+    });
+
+    if (!matched) throw new Error("no recognised sections in that file");
+    return merged;
 }
 
 export function createProgramState() {
@@ -105,6 +161,20 @@ export async function startProgramServer(state) {
                 return send(await readFile(join(WEB_ROOT, "index.html")), MIME[".html"]);
             }
 
+            // Images are decoded from shots.mjs rather than read off disk, which
+            // keeps the extension folder plain text and therefore shareable.
+            if (path.startsWith("/shots/")) {
+                const encoded = SHOTS[path.slice("/shots/".length)];
+                if (!encoded) return send("not found", MIME[".html"], 404);
+                const bytes = Buffer.from(encoded, "base64");
+                response.writeHead(200, {
+                    "content-type": MIME[".jpg"],
+                    "content-length": bytes.length,
+                    "cache-control": "public, max-age=31536000, immutable",
+                });
+                return response.end(bytes);
+            }
+
             if (path === "/api/program") {
                 if (request.method === "POST") {
                     const body = await readBody();
@@ -123,6 +193,19 @@ export async function startProgramServer(state) {
                     sections: state.sections,
                     revision: state.revision,
                 });
+            }
+
+            if (path === "/api/import" && request.method === "POST") {
+                const body = await readBody();
+                try {
+                    state.sections = adoptSections(body?.sections);
+                } catch (error) {
+                    return sendJson({ ok: false, error: error.message }, 400);
+                }
+                state.revision += 1;
+                await persist();
+                broadcast();
+                return sendJson({ ok: true, sections: state.sections });
             }
 
             if (path === "/api/reset" && request.method === "POST") {

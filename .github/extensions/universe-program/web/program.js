@@ -355,6 +355,41 @@ document.getElementById("resetAll").addEventListener("click", async () => {
     render();
 });
 
+// Saved edits live in a gitignored file, so exporting is how an outline travels
+// to someone else once they have the canvas itself.
+document.getElementById("exportOutline").addEventListener("click", () => {
+    const payload = JSON.stringify({ sections: data.sections }, null, 2);
+    const url = URL.createObjectURL(new Blob([payload], { type: "application/json" }));
+    const link = document.createElement("a");
+    link.href = url;
+    link.download = "universe-run-of-show.json";
+    link.click();
+    URL.revokeObjectURL(url);
+});
+
+const importFile = document.getElementById("importFile");
+document.getElementById("importOutline").addEventListener("click", () => importFile.click());
+
+importFile.addEventListener("change", async () => {
+    const file = importFile.files?.[0];
+    importFile.value = "";
+    if (!file) return;
+    try {
+        const response = await fetch("/api/import", {
+            method: "POST",
+            headers: { "content-type": "application/json" },
+            body: await file.text(),
+        });
+        const result = await response.json();
+        if (!result.ok) throw new Error(result.error || "could not read that file");
+        data.sections = result.sections;
+        render();
+        flashSaved();
+    } catch (error) {
+        window.alert(`That outline could not be imported: ${error.message}`);
+    }
+});
+
 // The agent can edit the outline too; pick those changes up without stamping on
 // whatever is being typed locally.
 new EventSource("/events").addEventListener("message", (event) => {

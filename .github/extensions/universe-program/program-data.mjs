@@ -9,9 +9,9 @@ export const EVENT = Object.freeze({
 });
 
 export const VIDEOS = Object.freeze({
-    "Wn5r4uqfsGY": { label: "The Terminal Live - Day 1", hero: "shots/hero-Wn5r4uqfsGY.jpg" },
-    "yk8-Td0gz_k": { label: "The Terminal Live - Day 2", hero: "shots/hero-yk8-Td0gz_k.jpg" },
-    "qV5TLeafojY": { label: "Build 2026 Day 2 - Copilot & VS Code", hero: "shots/hero-qV5TLeafojY.jpg" },
+    "Wn5r4uqfsGY": { label: "The Terminal Live - Day 1" },
+    "yk8-Td0gz_k": { label: "The Terminal Live - Day 2" },
+    "qV5TLeafojY": { label: "Build 2026 Day 2 - Copilot & VS Code" },
 });
 
 // Reference moments pulled from the three livestreams. `t` is seconds into the
