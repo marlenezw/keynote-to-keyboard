@@ -365,7 +365,17 @@ function stackRail(payload) {
         const row = el("div", `node ${stateOf(node)}${isCurrent ? " current" : ""}`);
         const branch = node.name || node.branch || node.headRefName || "branch";
         const number = node.pr?.number ?? node.number;
-        row.append(el("div", "node-branch", number ? `${branch}  #${number}` : branch));
+        const label = number ? `${branch}  #${number}` : branch;
+        if (node.pr?.url) {
+            // Every layer is reachable, not just whichever one the card names.
+            const link = el("a", "node-branch node-link", label);
+            link.href = node.pr.url;
+            link.target = "_blank";
+            link.rel = "noreferrer";
+            row.append(link);
+        } else {
+            row.append(el("div", "node-branch", label));
+        }
         if (node.needsRebase) row.append(el("div", "node-title", "needs rebase"));
         rail.append(row);
     }
@@ -431,6 +441,9 @@ function renderCard(item) {
     const body = el("div", "card-body");
     if (item.detail) body.append(el("p", "card-detail", item.detail));
 
+    // Assigned further down, but only read once the stack fetch resolves.
+    let githubLink = null;
+
     if (item.kind === "stack") {
         const slot = el("div", "card-stack");
         slot.append(el("p", "empty", "Reading the stack…"));
@@ -439,7 +452,20 @@ function renderCard(item) {
         const query = item.stackBranch ? `?branch=${encodeURIComponent(item.stackBranch)}` : "";
         fetch(`/stack${query}`, { cache: "no-store" })
             .then((response) => response.json())
-            .then((payload) => slot.replaceWith(stackRail(payload)))
+            .then((payload) => {
+                slot.replaceWith(stackRail(payload));
+                // Open the top of the stack: it holds the newest layer and
+                // links down to the ones beneath it. The bottom PR shows the
+                // least and gives no way back up.
+                const top = [...stackBranches(payload.stack)]
+                    .reverse()
+                    .find((node) => node.pr?.url);
+                if (githubLink && top) {
+                    githubLink.href = top.pr.url;
+                    githubLink.textContent = `Open #${top.pr.number} on GitHub`;
+                    githubLink.hidden = false;
+                }
+            })
             .catch((error) => slot.replaceChildren(el("p", "empty", error.message)));
     }
 
@@ -464,12 +490,14 @@ function renderCard(item) {
     dismiss.type = "button";
     dismiss.addEventListener("click", () => dismissInbox(item.id));
     foot.append(done, dismiss);
-    if (item.url) {
-        const open2 = el("a", "link", "Open on GitHub");
-        open2.href = item.url;
-        open2.target = "_blank";
-        open2.rel = "noreferrer";
-        foot.append(open2);
+    if (item.url || item.kind === "stack") {
+        githubLink = el("a", "link primary", "Open on GitHub");
+        githubLink.href = item.url || "#";
+        githubLink.target = "_blank";
+        githubLink.rel = "noreferrer";
+        // A stack card has no useful link until the rail tells us its top PR.
+        if (!item.url) githubLink.hidden = true;
+        foot.append(githubLink);
     }
     body.append(foot);
 
